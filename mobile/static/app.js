@@ -695,3 +695,198 @@ $("startContinuousScan").onclick = () => {
 $("stopScanner").onclick = () => {
     scannerStopCamera();
 };
+// ======================================
+// RECONHECIMENTO E BUSCA DAS CARTAS
+// ======================================
+
+function scannerGetCardName(text) {
+    const lines = normalizeScannerText(text)
+        .split("\n")
+        .map(line => line.trim())
+        .filter(line => line.length >= 3);
+
+    return lines[0] || "";
+}
+
+async function scannerFindCard(name) {
+    if (!name || name.length < 2) return null;
+
+    const url =
+        "https://api.scryfall.com/cards/named?fuzzy=" +
+        encodeURIComponent(name);
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+        throw new Error("Carta não encontrada: " + name);
+    }
+
+    return await response.json();
+}
+
+function scannerEscapeHTML(value) {
+    return String(value || "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
+
+function scannerAddResult(card) {
+    const existing = scannedCards.find(
+        item => item.id === card.id
+    );
+
+    if (existing) {
+        existing.qty++;
+    } else {
+        scannedCards.push({
+            ...card,
+            qty: 1
+        });
+    }
+
+    scannerRenderResults();
+}
+
+function scannerRenderResults() {
+    const area = $("scannerResults");
+    const saveButton = $("saveScannedCards");
+
+    if (!scannedCards.length) {
+        area.innerHTML =
+            '<p class="muted">Nenhuma carta reconhecida ainda.</p>';
+
+        saveButton.hidden = true;
+        return;
+    }
+
+    area.innerHTML = scannedCards.map(card => `
+        <div class="panel" data-scanned-id="${scannerEscapeHTML(card.id)}">
+            <strong>${scannerEscapeHTML(card.name)}</strong>
+
+            <p class="muted">
+                Quantidade: ${card.qty}
+            </p>
+
+            <div class="row">
+                <button data-scanner-action="minus">−</button>
+                <button data-scanner-action="plus">+</button>
+                <button data-scanner-action="remove" class="danger">
+                    Remover
+                </button>
+            </div>
+        </div>
+    `).join("");
+
+    saveButton.hidden = false;
+}
+
+$("scannerResults").addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+
+    const item = button.closest("[data-scanned-id]");
+    if (!item) return;
+
+    const id = item.dataset.scannedId;
+    const card = scannedCards.find(c => c.id === id);
+
+    if (!card) return;
+
+    const action = button.dataset.scannerAction;
+
+    if (action === "plus") {
+        card.qty++;
+    }
+
+    if (action === "minus") {
+        card.qty--;
+
+        if (card.qty <= 0) {
+            scannedCards = scannedCards.filter(c => c.id !== id);
+        }
+    }
+
+    if (action === "remove") {
+        scannedCards = scannedCards.filter(c => c.id !== id);
+    }
+
+    scannerRenderResults();
+});
+
+$("saveScannedCards").onclick = () => {
+    if (!scannedCards.length) return;
+
+    scannedCards.forEach(card => {
+        addToGrimorio(card, card.qty);
+    });
+
+    scannedCards = [];
+    scannerRenderResults();
+
+    alert("Cartas adicionadas ao Grimório!");
+
+    scannerStopCamera();
+};
+
+async function scannerReadCard() {
+    if (!scannerRunning || scannerBusy) return;
+
+    scannerBusy = true;
+
+    try {
+        const video = $("scannerVideo");
+
+        if (!video.videoWidth || !video.videoHeight) {
+            return;
+        }
+
+        const canvas = $("scannerCanvas");
+        const context = canvas.getContext("2d");
+
+        // Captura a região superior da carta.
+        const cropHeight = Math.floor(video.videoHeight * 0.25);
+
+        canvas.width = video.videoWidth;
+        canvas.height = cropHeight;
+
+        context.drawImage(
+            video,
+            0, 0,
+            video.videoWidth, cropHeight,
+            0, 0,
+            canvas.width, canvas.height
+        );
+
+        scannerStatus("Lendo nome da carta...");
+
+        const result = await scannerWorker.recognize(canvas);
+        const name = scannerGetCardName(result.data.text);
+
+        if (!name) {
+            scannerStatus("Posicione uma carta na câmera.");
+            return;
+        }
+
+        scannerStatus("Texto identificado: " + name);
+
+        const card = await scannerFindCard(name);
+
+        scannerAddResult(card);
+
+        scannerStatus("Carta reconhecida: " + card.name);
+
+        if (scannerMode === "single") {
+            scannerStopCamera();
+        }
+
+    } catch (error) {
+        console.warn("Falha na leitura:", error);
+        scannerStatus("Não foi possível identificar. Tente novamente.");
+    } finally {
+        scannerBusy = false;
+    }
+}
