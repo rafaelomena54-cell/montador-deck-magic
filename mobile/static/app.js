@@ -569,3 +569,49 @@ $("grimorioSearch").addEventListener("keydown",e=>{
 });
 
 $("grimorioFilter").addEventListener("input",renderGrimorio);
+// ======================================
+// SCANNER DE CARTAS - CONFIGURAÇÃO
+// ======================================
+
+let scannerStream = null;
+let scannerMode = null;
+let scannerRunning = false;
+let scannerBusy = false;
+let scannerWorker = null;
+
+let scannerLastText = "";
+let scannerLastSeenAt = 0;
+let scannerSameCount = 0;
+
+let scannedCards = [];
+
+function scannerStatus(text) {
+    const el = $("scannerStatus");
+    if (el) el.textContent = text;
+}
+
+function normalizeScannerText(text) {
+    return String(text || "")
+        .replace(/[|_~]/g, " ")
+        .replace(/[^a-zA-ZÀ-ÿ0-9'’., -]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function scannerStopCamera() {
+    scannerRunning = false;
+    scannerBusy = false;
+
+    if (scannerStream) {
+        scannerStream.getTracks().forEach(track => track.stop());
+        scannerStream = null;
+    }
+
+    const video = $("scannerVideo");
+    if (video) video.srcObject = null;
+
+    const area = $("scannerArea");
+    if (area) area.hidden = true;
+
+    scannerStatus("Scanner parado.");
+}
