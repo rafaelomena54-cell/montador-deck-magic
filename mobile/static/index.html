@@ -164,6 +164,43 @@
   </div>
  </div>
  <div class="panel">
+   <div class="panel" id="scannerPanel">
+  <h2>📷 Scanner de cartas</h2>
+  <p class="muted">
+    Escaneie uma carta ou reconheça várias em sequência para adicionar ao Grimório.
+  </p>
+
+  <div class="row">
+    <button id="startSingleScan">Escanear uma carta</button>
+    <button id="startContinuousScan" class="secondary">
+      Leitura contínua
+    </button>
+  </div>
+
+  <div id="scannerArea" hidden>
+    <video id="scannerVideo" autoplay playsinline muted
+      style="width:100%;border-radius:12px;background:#000">
+    </video>
+
+    <canvas id="scannerCanvas" hidden></canvas>
+
+    <p id="scannerStatus" class="muted">
+      Aguardando câmera...
+    </p>
+
+    <div class="row">
+      <button id="stopScanner" class="danger">Parar scanner</button>
+    </div>
+  </div>
+
+  <div id="scannerResults" class="results">
+    <p class="muted">As cartas reconhecidas aparecerão aqui.</p>
+  </div>
+
+  <button id="saveScannedCards" hidden>
+    Adicionar cartas ao Grimório
+  </button>
+</div>
   <div class="section-head">
    <h2>Minhas cartas</h2>
    <b id="grimorioCount">0 cartas</b>
