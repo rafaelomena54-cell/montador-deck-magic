@@ -615,3 +615,83 @@ function scannerStopCamera() {
 
     scannerStatus("Scanner parado.");
 }
+// ======================================
+// INICIALIZAÇÃO DA CÂMERA E DO OCR
+// ======================================
+
+async function scannerPrepareWorker() {
+    if (scannerWorker) return;
+
+    if (!window.Tesseract) {
+        throw new Error("Biblioteca de reconhecimento não carregada.");
+    }
+
+    scannerStatus("Carregando reconhecimento de texto...");
+
+    scannerWorker = await Tesseract.createWorker("eng");
+}
+
+async function scannerStart(mode) {
+    if (scannerRunning) return;
+
+    try {
+        scannerMode = mode;
+        scannerLastText = "";
+        scannerLastSeenAt = 0;
+        scannerSameCount = 0;
+
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+            throw new Error("Câmera não disponível neste navegador.");
+        }
+
+        $("scannerArea").hidden = false;
+        scannerStatus("Solicitando acesso à câmera...");
+
+        scannerStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: { ideal: "environment" }
+            },
+            audio: false
+        });
+
+        const video = $("scannerVideo");
+        video.srcObject = scannerStream;
+
+        await video.play();
+
+        await scannerPrepareWorker();
+
+        scannerRunning = true;
+
+        scannerStatus(
+            mode === "continuous"
+                ? "Câmera ativa. Preparando leitura contínua..."
+                : "Câmera ativa. Preparando leitura..."
+        );
+
+    } catch (error) {
+        console.error("Erro no scanner:", error);
+
+        scannerStopCamera();
+
+        scannerStatus(
+            "Não foi possível iniciar: " + error.message
+        );
+
+        alert("Erro ao iniciar o scanner: " + error.message);
+    }
+}
+
+// Botões do scanner
+$("startSingleScan").onclick = () => {
+    scannerStart("single");
+};
+
+$("startContinuousScan").onclick = () => {
+    scannerStart("continuous");
+};
+
+$("stopScanner").onclick = () => {
+    scannerStopCamera();
+};
